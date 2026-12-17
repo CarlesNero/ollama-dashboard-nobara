@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-instance LLM Dashboard</title>
+    <style>
+        :root {
+            --bg-primary: #1a1a2e;
+            --bg-secondary: #16213e;
+            --bg-card: #0f3460;
+            --text-primary: #eee;
+            --text-secondary: #aaa;
+            --accent: #e94560;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+            --info: #2196f3;
+            --border: #333;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: var(--bg-secondary);
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .status-item {
+            background: var(--bg-card);
+            padding: 10px 20px;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .instances-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .instance-card {
+            background: var(--bg-secondary);
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        .instance-header {
+            background: var(--bg-card);
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .instance-title {
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .instance-badge {
+            padding: 4px 10px;
+            border-radius: 15px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .badge-local { background: var(--info); }
+        .badge-nobara { background: var(--warning); }
+
+        .instance-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .instance-body {
+            padding: 20px;
+        }
+
+        .model-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .model-card {
+            background: var(--bg-card);
+            border-radius: 8px;
+            padding: 15px;
+            border: 1px solid var(--border);
+            transition: transform 0.2s;
+        }
+
+        .model-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+
+        .model-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .model-name {
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .model-status {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+        }
+
+        .status-ready { background: var(--success); }
+        .status-loading { background: var(--warning); }
+        .status-stopped { background: var(--danger); }
+        .status-offline { background: var(--text-secondary); }
+
+        .model-info {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+        }
+
+        .model-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-start { background: var(--success); color: white; }
+        .btn-stop { background: var(--danger); color: white; }
+        .btn-restart { background: var(--warning); color: white; }
+        .btn-enable { background: var(--info); color: white; }
+        .btn-disable { background: var(--text-secondary); color: var(--bg-primary); }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+
+        .actions-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .system-info {
+            background: var(--bg-card);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid var(--border);
+        }
+
+        .system-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .system-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .system-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .system-value {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-secondary);
+            padding: 30px;
+            border-radius: 10px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+        }
+
+        .modal-header {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: var(--accent);
+        }
+
+        .modal-body {
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        .modal-footer {
+            margin-top: 20px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--bg-card);
+            color: var(--text-primary);
+            padding: 15px 20px;
+            border-radius: 8px;
+            border-left: 4px solid var(--accent);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 1001;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .endpoint-info {
+            background: rgba(33, 150, 243, 0.1);
+            border: 1px solid var(--info);
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 Multi-instance LLM Dashboard</h1>
+            <p style="color: var(--text-secondary);">Gestión de modelos de inferencia local y remota</p>
+        </header>
+
+        <div class="status-bar" id="statusBar">
+            <div class="status-item">
+                <div class="status-indicator" id="connectionIndicator"></div>
+                <span>Cargando...</span>
+            </div>
+        </div>
+
+        <div class="instances-grid" id="instancesGrid">
+            <!-- Las instancias se renderizan dinámicamente -->
+        </div>
+
+        <div class="system-info">
+            <h3 style="margin-bottom: 15px; color: var(--accent);">🖥️ Estado del Sistema</h3>
+            <div class="system-grid" id="systemGrid">
+                <!-- Información del sistema -->
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <h2 class="modal-header" id="modalTitle">Detalles</h2>
+            <div class="modal-body" id="modalBody"></div>
+            <div class="modal-footer" id="modalFooter"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api';
+        let instanceStates = {};
+        let runningModels = {};
+
+        // Elementos del DOM
+        const statusBar = document.getElementById('statusBar');
+        const instancesGrid = document.getElementById('instancesGrid');
+        const systemGrid = document.getElementById('systemGrid');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalBody = document.getElementById('modalBody');
+        const modalFooter = document.getElementById('modalFooter');
+
+        // Cargar datos
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_URL}/stats`);
+                if (!response.ok) throw new Error('No se pudo cargar el estado');
+                const data = await response.json();
+                updateStatus('online');
+                updateInstances(data.instances, data.running_models, data.models);
+                updateSystem(data.system);
+                instanceStates = data.instances;
+                runningModels = data.running_models;
+            } catch (error) {
+                updateStatus('offline');
+                console.error('Error:', error);
+            }
+        }
+
+        function updateStatus(status) {
+            const indicator = document.getElementById('connectionIndicator');
+            const text = statusBar.querySelector('span');
+            if (status === 'online') {
+                indicator.style.background = 'var(--success)';
+                text.textContent = 'Conectado';
+            } else {
+                indicator.style.background = 'var(--danger)';
+                text.textContent = 'Desconectado - Recargando...';
+                setTimeout(loadStats, 3000);
+            }
+        }
+
+        function updateInstances(instances, runningModels, models) {
+            instancesGrid.innerHTML = Object.entries(instances).map(([id, info]) => {
+                const isLocal = id === 'local';
+                const badgeClass = isLocal ? 'badge-local' : 'badge-nobara';
+                const badgeText = isLocal ? 'Local' : 'Nobara';
+                const instanceName = isLocal ? 'Local (RX 6700 XT 12GB)' : 'Nobara (RTX 2060 6GB)';
+                const endpoint = info.port ? `http://${info.ip}:${info.port}/v1` : 'N/A';
+                
+                return `
+                    <div class="instance-card">
+                        <div class="instance-header">
+                            <div class="instance-title">
+                                <span class="instance-badge ${badgeClass}">${badgeText}</span>
+                                ${instanceName}
+                            </div>
+                            <div class="instance-status">
+                                <div class="status-indicator" 
+                                     style="background: ${info.state === 'active' || info.state === 'running' ? 'var(--success)' : 'var(--danger)'}"></div>
+                                <span>${info.state || 'unknown'}</span>
+                            </div>
+                        </div>
+                        <div class="instance-body">
+                            <div class="endpoint-info">
+                                <strong>Endpoint:</strong> ${endpoint}
+                            </div>
+                            <div class="model-list">
+                                ${models.filter(m => m.instance === id).map(model => renderModel(model, runningModels)).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderModel(model, runningModels) {
+            const isRunning = model.active;
+            const statusClass = isRunning ? 'status-ready' : 'status-stopped';
+            const statusText = isRunning ? 'Activo' : 'Parado';
+            const healthText = model.health;
+            
+            return `
+                <div class="model-card">
+                    <div class="model-header">
+                        <span class="model-name">${model.name}</span>
+                        <span class="model-status ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="model-info">
+                        <div><strong>ID:</strong> ${model.id}</div>
+                        <div><strong>Tamaño:</strong> ${(model.size / 1024 / 1024 / 1024 / 1024).toFixed(1)} GB</div>
+                        <div><strong>Contexto:</strong> ${model.context_length.toLocaleString()}</div>
+                        <div><strong>Modo:</strong> ${model.mode}</div>
+                        ${model.description ? `<div><strong>Descripción:</strong> ${model.description}</div>` : ''}
+                    </div>
+                    ${model.process ? `
+                        <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 10px;">
+                            <strong>Proceso:</strong> PID ${model.process.pid} | CPU ${model.process.cpu}% | RAM ${model.process.mem_pct}% (${model.process.rss_gb} GB)
+                        </div>
+                    ` : ''}
+                    <div class="actions-row">
+                        <button class="btn btn-start" onclick="loadModel('${model.served_id}', '${model.instance}')" ${isRunning ? 'disabled' : ''}>
+                            ${isRunning ? '● Activo' : '▶ Cargar'}
+                        </button>
+                        <button class="btn btn-stop" onclick="unloadModel('${model.served_id}', '${model.instance}')" ${!isRunning ? 'disabled' : ''}>
+                            ${isRunning ? '■ Descargar' : '⏸ Parar'}
+                        </button>
+                        <button class="btn btn-restart" onclick="restartModel('${model.served_id}', '${model.instance}')" ${!isRunning ? 'disabled' : ''}>
+                            ↻ Reiniciar
+                        </button>
+                        ${!isRunning ? `
+                            <button class="btn btn-enable" onclick="enableModel('${model.served_id}', '${model.instance}')" ${model.enabled ? 'disabled' : ''}>
+                                ⚡ Precargar
+                            </button>
+                        ` : ''}
+                        ${isRunning ? `
+                            <button class="btn btn-disable" onclick="disableModel('${model.served_id}', '${model.instance}')">
+                                📴 Quitar precarga
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateSystem(system) {
+            systemGrid.innerHTML = `
+                <div class="system-item">
+                    <span class="system-label">Tiempo de actividad</span>
+                    <span class="system-value">${system.uptime || 'N/A'}</span>
+                </div>
+                <div class="system-item">
+                    <span class="system-label">Temp. CPU</span>
+                    <span class="system-value">${system.cpu_temp ? system.cpu_temp + '°C' : 'N/A'}</span>
+                </div>
+                <div class="system-item">
+                    <span class="system-label">Temp. GPU</span>
+                    <span class="system-value">${system.gpu_temp ? system.gpu_temp + '°C' : 'N/A'}</span>
+                </div>
+                <div class="system-item">
+                    <span class="system-label">Potencia GPU</span>
+                    <span class="system-value">${system.gpu_power_w ? system.gpu_power_w + 'W' : 'N/A'}</span>
+                </div>
+                <div class="system-item">
+                    <span class="system-label">Almacenamiento</span>
+                    <span class="system-value">${system.disk.used_gb}/${system.disk.total_gb} GB (${system.disk.pct}%)</span>
+                </div>
+            `;
+        }
+
+        // Acciones
+        async function loadModel(modelId, instanceId) {
+            showToast(`Cargando ${modelId} en ${instanceId}...`, 'info');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Cargando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/instance/${instanceId}/model/${modelId}/start`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    showToast(data.msg, 'success');
+                } else {
+                    showToast(data.msg || 'Error', 'error');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '▶ Cargar';
+                btn.innerHTML = '▶ Cargar';
+                loadStats();
+            }
+        }
+
+        async function unloadModel(modelId, instanceId) {
+            showToast(`Descargando ${modelId}...`, 'warning');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Descargando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/instance/${instanceId}/model/${modelId}/stop`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    showToast(data.msg, 'success');
+                } else {
+                    showToast(data.msg || 'Error', 'error');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '■ Descargar';
+                btn.innerHTML = '■ Descargar';
+                loadStats();
+            }
+        }
+
+        async function restartModel(modelId, instanceId) {
+            showToast(`Reiniciando ${modelId}...`, 'warning');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Reiniciando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/instance/${instanceId}/model/${modelId}/restart`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    showToast(data.msg, 'success');
+                } else {
+                    showToast(data.msg || 'Error', 'error');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '↻ Reiniciar';
+                btn.innerHTML = '↻ Reiniciar';
+                loadStats();
+            }
+        }
+
+        async function enableModel(modelId, instanceId) {
+            showToast(`Habilitando precarga para ${modelId}...`, 'info');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Habilitando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/instance/${instanceId}/model/${modelId}/enable`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    showToast(data.msg, 'success');
+                } else {
+                    showToast(data.msg || 'Error', 'error');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '⚡ Precargar';
+                btn.innerHTML = '⚡ Precargar';
+                loadStats();
+            }
+        }
+
+        async function disableModel(modelId, instanceId) {
+            showToast(`Quitando precarga de ${modelId}...`, 'info');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Deshabilitando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/instance/${instanceId}/model/${modelId}/disable`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    showToast(data.msg, 'success');
+                } else {
+                    showToast(data.msg || 'Error', 'error');
+                }
+            } catch (error) {
+                showToast('Error de conexión', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '📴 Quitar precarga';
+                btn.innerHTML = '📴 Quitar precarga';
+                loadStats();
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.style.borderLeftColor = type === 'success' ? 'var(--success)' : 
+                                          type === 'error' ? 'var(--danger)' : 
+                                          type === 'warning' ? 'var(--warning)' : 'var(--accent)';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        // Inicializar
+        loadStats();
+        setInterval(loadStats, 5000);
+    </script>
+</body>
+</html>

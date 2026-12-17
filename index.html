@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama Dashboard - Nobara + Llama-swap</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #eee;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            backdrop-filter: blur(10px);
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #888;
+            font-size: 1.1em;
+        }
+        
+        .instances-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .instance-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        
+        .instance-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        .instance-card.nobara {
+            border-top: 4px solid #ff6b6b;
+        }
+        
+        .instance-card.local {
+            border-top: 4px solid #4ecdc4;
+        }
+        
+        .instance-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .instance-name {
+            font-size: 1.3em;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .instance-type {
+            font-size: 0.8em;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .instance-ip {
+            font-size: 0.85em;
+            color: #888;
+            margin-top: 5px;
+        }
+        
+        .models-list {
+            margin-top: 15px;
+        }
+        
+        .model-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background 0.2s;
+        }
+        
+        .model-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .model-name {
+            font-weight: 500;
+        }
+        
+        .model-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        
+        .btn-primary {
+            background: #4ecdc4;
+            color: #1a1a2e;
+        }
+        
+        .btn-primary:hover {
+            background: #45b7af;
+        }
+        
+        .btn-danger {
+            background: #ff6b6b;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #ee5a5a;
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #eee;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #4ecdc4;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .chat-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            margin-top: 30px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .chat-input-area {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .chat-input {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.2);
+            color: #eee;
+            font-size: 1em;
+        }
+        
+        .chat-input:focus {
+            outline: none;
+            border-color: #4ecdc4;
+        }
+        
+        .chat-output {
+            max-height: 400px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .chat-message {
+            margin-bottom: 10px;
+            line-height: 1.5;
+        }
+        
+        .chat-message .role {
+            font-weight: bold;
+            color: #4ecdc4;
+            margin-right: 10px;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 500;
+        }
+        
+        .status-online {
+            background: rgba(78, 205, 196, 0.2);
+            color: #4ecdc4;
+        }
+        
+        .status-offline {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: #1a1a2e;
+            padding: 30px;
+            border-radius: 16px;
+            max-width: 500px;
+            width: 90%;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .modal-header {
+            font-size: 1.3em;
+            margin-bottom: 20px;
+            color: #4ecdc4;
+        }
+        
+        .modal-body {
+            margin-bottom: 20px;
+            color: #eee;
+        }
+        
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        
+        .close-modal {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 1.5em;
+            cursor: pointer;
+            color: #888;
+        }
+        
+        .close-modal:hover {
+            color: #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 Ollama Dashboard</h1>
+            <p class="subtitle">Nobara (llama-server) + Local (llama-swap)</p>
+        </header>
+        
+        <div class="instances-grid">
+            <!-- Nobara Local -->
+            <div class="instance-card nobara">
+                <div class="instance-header">
+                    <div>
+                        <div class="instance-name">🔴 Nobara Local</div>
+                        <div class="instance-type">llama-server</div>
+                    </div>
+                    <span class="status-badge" id="nobara-status">Cargando...</span>
+                </div>
+                <div class="instance-ip">127.0.0.1:18100</div>
+                <div class="models-list" id="nobara-models">
+                    <div class="loading">Cargando modelos...</div>
+                </div>
+            </div>
+            
+            <!-- Local Llama-swap -->
+            <div class="instance-card local">
+                <div class="instance-header">
+                    <div>
+                        <div class="instance-name">🟢 Local Llama-swap</div>
+                        <div class="instance-type">llama-swap</div>
+                    </div>
+                    <span class="status-badge" id="local-status">Cargando...</span>
+                </div>
+                <div class="instance-ip">192.168.1.244:8086</div>
+                <div class="models-list" id="local-models">
+                    <div class="loading">Cargando modelos...</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Chat Section -->
+        <div class="chat-section">
+            <h2 style="margin-bottom: 15px;">💬 Chat</h2>
+            <div class="chat-input-area">
+                <select id="chat-instance" class="chat-input" style="max-width: 200px;">
+                    <option value="Nobara Local">Nobara Local</option>
+                    <option value="Local Llama-swap">Local Llama-swap</option>
+                </select>
+                <select id="chat-model" class="chat-input" style="flex: 1;">
+                    <option value="">Selecciona un modelo...</option>
+                </select>
+                <input type="text" id="chat-prompt" class="chat-input" placeholder="Escribe tu mensaje..." style="flex: 2;">
+                <button class="btn btn-primary" id="chat-send">Enviar</button>
+            </div>
+            <div class="chat-output" id="chat-output"></div>
+        </div>
+    </div>
+    
+    <!-- Modal Pull -->
+    <div class="modal" id="pull-modal">
+        <div class="modal-content">
+            <span class="close-modal" id="close-pull">×</span>
+            <h2 class="modal-header">Pulsar modelo</h2>
+            <div class="modal-body">
+                <label style="display: block; margin-bottom: 10px;">
+                    Instancia:
+                    <select id="pull-instance" style="width: 100%; padding: 10px; margin-top: 5px; background: rgba(0,0,0,0.3); color: #eee; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;">
+                        <option value="Nobara Local">Nobara Local</option>
+                        <option value="Local Llama-swap">Local Llama-swap</option>
+                    </select>
+                </label>
+                <label style="display: block; margin-top: 15px;">
+                    Modelo:
+                    <input type="text" id="pull-model" placeholder="ej: llama3.2" 
+                           style="width: 100%; padding: 10px; margin-top: 5px; background: rgba(0,0,0,0.3); color: #eee; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;">
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancel-pull">Cancelar</button>
+                <button class="btn btn-primary" id="confirm-pull">Pulsar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal Delete -->
+    <div class="modal" id="delete-modal">
+        <div class="modal-content">
+            <span class="close-modal" id="close-delete">×</span>
+            <h2 class="modal-header">Eliminar modelo</h2>
+            <div class="modal-body">
+                <label style="display: block; margin-bottom: 10px;">
+                    Instancia:
+                    <select id="delete-instance" style="width: 100%; padding: 10px; margin-top: 5px; background: rgba(0,0,0,0.3); color: #eee; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;">
+                        <option value="Nobara Local">Nobara Local</option>
+                        <option value="Local Llama-swap">Local Llama-swap</option>
+                    </select>
+                </label>
+                <label style="display: block; margin-top: 15px;">
+                    Modelo:
+                    <input type="text" id="delete-model" placeholder="ej: llama3.2" 
+                           style="width: 100%; padding: 10px; margin-top: 5px; background: rgba(0,0,0,0.3); color: #eee; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;">
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancel-delete">Cancelar</button>
+                <button class="btn btn-danger" id="confirm-delete">Eliminar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal Chat Response -->
+    <div class="modal" id="chat-modal">
+        <div class="modal-content">
+            <span class="close-modal" id="close-chat">×</span>
+            <h2 class="modal-header">Respuesta</h2>
+            <div class="modal-body" style="white-space: pre-wrap; font-family: monospace; max-height: 400px; overflow-y: auto;" id="chat-response"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="copy-response">Copiar</button>
+                <button class="btn btn-primary" id="close-chat-btn">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api';
+        const API_KEY = 'sk-vAWjpLCAwz19qhzj1tuOav8Rle1fyskxkHi4n4NTLpPRxR';
+        let allModels = [];
+        
+        // Cargar datos iniciales
+        async function loadData() {
+            try {
+                const response = await fetch(`${API_URL}/stats`);
+                const data = await response.json();
+                
+                allModels = [];
+                data.instances.forEach(inst => {
+                    inst.models.forEach(model => {
+                        allModels.push(model);
+                    });
+                });
+                
+                // Actualizar UI
+                document.getElementById('nobara-models').innerHTML = renderModels(data.instances[0]?.models || []);
+                document.getElementById('local-models').innerHTML = renderModels(data.instances[1]?.models || []);
+                
+                // Actualizar select de chat
+                const chatModels = [...new Set(allModels.map(m => m.name))];
+                const chatSelect = document.getElementById('chat-model');
+                chatSelect.innerHTML = '<option value="">Selecciona un modelo...</option>' + 
+                    chatModels.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+                
+                // Actualizar selects de modales
+                const pullInstance = document.getElementById('pull-instance');
+                const deleteInstance = document.getElementById('delete-instance');
+                pullInstance.innerHTML = (data.instances[0]?.models || []).length > 0 ? 
+                    `<option value="Nobara Local">${(data.instances[0]?.models || [])[0].name}</option>` :
+                    `<option value="Nobara Local">Sin modelos</option>`;
+                deleteInstance.innerHTML = (data.instances[1]?.models || []).length > 0 ? 
+                    `<option value="Local Llama-swap">${(data.instances[1]?.models || [])[0].name}</option>` :
+                    `<option value="Local Llama-swap">Sin modelos</option>`;
+                
+            } catch (error) {
+                console.error('Error cargando datos:', error);
+            }
+        }
+        
+        function renderModels(models) {
+            if (!models || models.length === 0) {
+                return '<div class="loading" style="padding: 20px;">Cargando...</div>';
+            }
+            return models.map(m => `
+                <div class="model-item">
+                    <span class="model-name">${m.name}</span>
+                    <div class="model-actions">
+                        <button class="btn btn-primary" onclick="pullModel('${m.name}')">Pulsar</button>
+                        <button class="btn btn-danger" onclick="deleteModel('${m.name}')">Eliminar</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        async function pullModel(modelName) {
+            document.getElementById('pull-modal').classList.add('active');
+            document.getElementById('pull-model').value = modelName;
+        }
+        
+        async function deleteModel(modelName) {
+            document.getElementById('delete-modal').classList.add('active');
+            document.getElementById('delete-model').value = modelName;
+        }
+        
+        async function chat() {
+            const instance = document.getElementById('chat-instance').value;
+            const model = document.getElementById('chat-model').value;
+            const prompt = document.getElementById('chat-prompt').value;
+            
+            if (!model) {
+                alert('Selecciona un modelo');
+                return;
+            }
+            
+            // Mostrar modal de respuesta
+            document.getElementById('chat-modal').classList.add('active');
+            document.getElementById('chat-response').textContent = 'Enviando...';
+            
+            try {
+                const response = await fetch(`${API_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model,
+                        instance,
+                        prompt,
+                        stream: false
+                    })
+                });
+                
+                const data = await response.json();
+                document.getElementById('chat-response').textContent = data.response || data.error || JSON.stringify(data);
+            } catch (error) {
+                document.getElementById('chat-response').textContent = 'Error: ' + error.message;
+            }
+        }
+        
+        // Event listeners
+        document.getElementById('chat-send').addEventListener('click', chat);
+        
+        document.getElementById('confirm-pull').addEventListener('click', async () => {
+            const instance = document.getElementById('pull-instance').value;
+            const model = document.getElementById('pull-model').value;
+            
+            if (!model) {
+                alert('Ingresa un nombre de modelo');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/pull`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${API_KEY}`
+                    },
+                    body: JSON.stringify({ instance, model })
+                });
+                
+                const data = await response.json();
+                alert(data.message || data.error || 'Pulsando ' + model);
+            } catch (error) {
+                alert('Error al pulsar: ' + error.message);
+            }
+            
+            document.getElementById('pull-modal').classList.remove('active');
+            loadData();
+        });
+        
+        document.getElementById('confirm-delete').addEventListener('click', async () => {
+            const instance = document.getElementById('delete-instance').value;
+            const model = document.getElementById('delete-model').value;
+            
+            if (!model) {
+                alert('Ingresa un nombre de modelo');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/delete`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${API_KEY}`
+                    },
+                    body: JSON.stringify({ instance, model })
+                });
+                
+                const data = await response.json();
+                alert(data.message || data.error || 'Eliminado ' + model);
+            } catch (error) {
+                alert('Error al eliminar: ' + error.message);
+            }
+            
+            document.getElementById('delete-modal').classList.remove('active');
+            loadData();
+        });
+        
+        // Cerrar modales
+        document.getElementById('close-pull').addEventListener('click', () => 
+            document.getElementById('pull-modal').classList.remove('active'));
+        document.getElementById('cancel-pull').addEventListener('click', () => 
+            document.getElementById('pull-modal').classList.remove('active'));
+        document.getElementById('close-delete').addEventListener('click', () => 
+            document.getElementById('delete-modal').classList.remove('active'));
+        document.getElementById('cancel-delete').addEventListener('click', () => 
+            document.getElementById('delete-modal').classList.remove('active'));
+        document.getElementById('close-chat').addEventListener('click', () => 
+            document.getElementById('chat-modal').classList.remove('active'));
+        document.getElementById('close-chat-btn').addEventListener('click', () => 
+            document.getElementById('chat-modal').classList.remove('active'));
+        
+        // Cargar datos al inicio
+        loadData();
+        setInterval(loadData, 10000); // Actualizar cada 10 segundos
+    </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+[Unit]
+Description=Multi-instance LLM Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=carles
+WorkingDirectory=/home/carles/ollama-dashboard
+ExecStart=/usr/bin/python3 /home/carles/ollama-dashboard/ollama_server_multi.py
+Restart=on-failure
+RestartSec=10
+Environment="XDG_RUNTIME_DIR=/run/user/1000"
+Environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Local LLM Dashboard (llama.cpp) — 192.168.1.244</title>
+  <style>
+    :root {
+      --bg: #0d0d12;
+      --surface: #17171f;
+      --surface-2: #1e1e29;
+      --border: #2b2b3a;
+      --text: #e8e8ec;
+      --text-dim: #9a9aa6;
+      --text-faint: #8c8c99;
+      --green: #5eeaa8;
+      --green-bg: #123524;
+      --green-hover: #1a4a33;
+      --red: #ff9d9d;
+      --red-bg: #3a1618;
+      --red-hover: #4d1c1f;
+      --blue: #8ab8ff;
+      --blue-bg: #17324f;
+      --blue-hover: #1e4268;
+      --purple: #c9a8ff;
+      --purple-bg: #33245a;
+      --purple-hover: #42307a;
+      --amber: #ffd76a;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1.5rem;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+
+    header { margin-bottom: 1.5rem; }
+    h1 { font-size: 1.4rem; color: #fff; letter-spacing: -0.01em; }
+    .subtitle { color: var(--text-faint); font-size: 0.85rem; margin-top: 0.25rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+    }
+    .card h2 {
+      font-size: 0.95rem;
+      margin-bottom: 1rem;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .card h2 .icon { font-size: 1.1rem; }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .status-row:last-child { border-bottom: none; }
+    .status-label { color: var(--text-dim); font-size: 0.9rem; }
+    .status-value { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.9rem; text-align: right; }
+    .status-ok { color: var(--green); }
+    .status-warn { color: var(--amber); }
+    .status-bad { color: var(--red); }
+    .status-off { color: var(--text-faint); }
+
+    .bar-container {
+      width: 100%;
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 4px;
+      margin-top: 0.3rem;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s ease, background 0.5s ease;
+    }
+    .bar-green { background: var(--green); }
+    .bar-yellow { background: var(--amber); }
+    .bar-red { background: var(--red); }
+
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 0.45rem;
+      vertical-align: middle;
+    }
+    .status-dot.on { background: var(--green); }
+    .status-dot.off { background: var(--text-faint); }
+    .status-dot.err { background: var(--red); }
+    .status-dot.warn { background: var(--amber); }
+
+    .btn-group { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    .btn {
+      padding: 0.55rem 1.1rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-start { background: var(--green-bg); color: var(--green); }
+    .btn-start:hover { background: var(--green-hover); }
+    .btn-stop { background: var(--red-bg); color: var(--red); }
+    .btn-stop:hover { background: var(--red-hover); }
+    .btn-restart { background: var(--blue-bg); color: var(--blue); }
+    .btn-restart:hover { background: var(--blue-hover); }
+    .btn-subtle { background: var(--surface); color: var(--text-dim); border: 1px solid var(--border); }
+    .btn-subtle:hover { background: var(--surface-2); color: var(--text); }
+
+    .model-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      margin-bottom: 0.75rem;
+    }
+    .model-item.active { border-color: var(--green-bg); }
+    .model-item:last-child { margin-bottom: 0; }
+    .model-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.45rem;
+    }
+    .model-name {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .model-sub {
+      color: var(--text-dim);
+      font-size: 0.8rem;
+      margin-bottom: 0.55rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .model-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.72rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+    .badge.proc { color: var(--green); border-color: var(--green-bg); }
+    .badge.warn { color: var(--amber); border-color: #4d3a10; }
+    .badge.blue { color: var(--blue); border-color: var(--blue-bg); }
+    .model-actions { margin-top: 0.6rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .model-actions .btn { padding: 0.42rem 0.85rem; font-size: 0.82rem; }
+
+    .empty { color: var(--text-faint); font-size: 0.88rem; padding: 0.5rem 0; }
+
+    .loading {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid var(--border);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1.4rem;
+      font-size: 0.88rem;
+      color: #fff;
+      opacity: 0;
+      transition: opacity 0.25s;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    .toast.show { opacity: 1; }
+
+    .last-update {
+      text-align: center;
+      color: var(--text-faint);
+      font-size: 0.72rem;
+      margin-top: 1.5rem;
+    }
+    .section-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-faint);
+      margin: 1.25rem 0 0.6rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🦙 Local LLM Dashboard</h1>
+      <p class="subtitle">192.168.1.244 — llama.cpp Vulkan · llama-swap :8086 (Qwen3.5-9B / Qwen3-14B / Qwen4-35B-A3B)</p>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2><span class="icon">⚡</span> Sistema</h2>
+        <div class="status-row">
+          <span class="status-label">Motor llama.cpp</span>
+          <span id="service-status" class="status-value"><span class="loading"></span></span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">RAM usada / total</span>
+          <span id="mem-summary" class="status-value">—</span>
+        </div>
+        <div class="bar-container">
+          <div id="mem-bar" class="bar-fill bar-green" style="width: 0%"></div>
+        </div>
+        <div class="status-row">
+          <span class="status-label">RAM disponible</span>
+          <span id="mem-free" class="status-value">—</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">CPU</span>
+          <span id="cpu-used" class="status-value">—</span>
+        </div>
+        <div class="bar-container">
+          <div id="cpu-bar" class="bar-fill bar-green" style="width: 0%"></div>
+        </div>
+        <div class="status-row" id="gpu-vram-row" style="display:none">
+          <span class="status-label" id="gpu-name-label">VRAM</span>
+          <span id="gpu-vram" class="status-value">—</span>
+        </div>
+        <div class="bar-container" id="gpu-vram-bar-wrap" style="display:none">
+          <div id="gpu-vram-bar" class="bar-fill bar-green" style="width: 0%"></div>
+        </div>
+        <div class="status-row" id="gpu-row" style="display:none">
+          <span class="status-label">Uso GPU</span>
+          <span id="gpu-used" class="status-value">—</span>
+        </div>
+        <div class="bar-container" id="gpu-bar-wrap" style="display:none">
+          <div id="gpu-bar" class="bar-fill bar-green" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="icon">🎮</span> Control rápido</h2>
+        <p class="status-label" style="font-size:0.84rem; line-height:1.4">
+          Solo puede haber un modelo cargado a la vez en los 12 GiB de VRAM.
+          Al activar uno, el otro se detiene automáticamente.
+        </p>
+        <div class="status-row" style="margin-top:0.6rem">
+          <span class="status-label">Modelo activo</span>
+          <span id="active-model" class="status-value">—</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Ollama (:11434)</span>
+          <span id="ollama-status" class="status-value status-off">—</span>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-start" id="svc-start" onclick="svcAction('start')">▶ Iniciar activo/defecto</button>
+          <button class="btn btn-stop" id="svc-stop" onclick="svcAction('stop')">■ Parar activo</button>
+          <button class="btn btn-restart" id="svc-restart" onclick="svcAction('restart')">⟳ Reiniciar</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="section-title">Modelos llama.cpp configurados</p>
+    <div class="card">
+      <div id="models-list">
+        <p class="empty"><span class="loading"></span> Cargando…</p>
+      </div>
+    </div>
+
+    <p class="last-update" id="last-update">—</p>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let busy = false;
+
+    function barClass(pct) {
+      if (pct < 60) return 'bar-green';
+      if (pct < 85) return 'bar-yellow';
+      return 'bar-red';
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    }
+
+    function setControlsDisabled(disabled) {
+      busy = disabled;
+      document.querySelectorAll('.btn').forEach(b => b.disabled = disabled);
+    }
+
+    async function svcAction(action) {
+      setControlsDisabled(true);
+      try {
+        const res = await fetch('/api/service/' + action, { method: 'POST' });
+        const data = await res.json();
+        showToast((data.ok ? '✓ ' : '⚠ ') + data.msg);
+      } catch (e) {
+        showToast('❌ Error de conexión');
+      }
+      setTimeout(() => {
+        setControlsDisabled(false);
+        refresh();
+      }, 1500);
+    }
+
+    async function modelAction(id, action) {
+      setControlsDisabled(true);
+      try {
+        const res = await fetch('/api/model/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+        const data = await res.json();
+        showToast((data.ok ? '✓ ' : '⚠ ') + data.msg);
+      } catch (e) {
+        showToast('❌ Error de conexión');
+      }
+      setTimeout(() => {
+        setControlsDisabled(false);
+        refresh();
+      }, 1500);
+    }
+
+    function statusBadge(m) {
+      if (!m.active) return '<span class="badge">○ Parado</span>';
+      if (m.health === 'ready') return '<span class="badge proc">● Listo</span>';
+      return '<span class="badge warn">● Cargando</span>';
+    }
+
+    function renderModels(models) {
+      const list = document.getElementById('models-list');
+      if (!models || models.length === 0) {
+        list.innerHTML = '<p class="empty">No hay modelos configurados.</p>';
+        return;
+      }
+      list.innerHTML = models.map(m => {
+        const id = esc(m.id);
+        const name = esc(m.name);
+        const proc = m.process || {};
+        const badges = [statusBadge(m)];
+        badges.push('<span class="badge blue">:' + esc(m.port) + '</span>');
+        if (m.size) badges.push('<span class="badge">GGUF ' + (m.size / 1024 / 1024 / 1024).toFixed(1) + ' GB</span>');
+        if (m.context_length) badges.push('<span class="badge">ctx ' + Number(m.context_length).toLocaleString() + '</span>');
+        if (m.enabled) badges.push('<span class="badge">Autoarranque</span>');
+        if (proc.pid) {
+          badges.push('<span class="badge proc">PID ' + esc(proc.pid) + '</span>');
+          badges.push('<span class="badge">CPU ' + Number(proc.cpu).toFixed(1) + '%</span>');
+          badges.push('<span class="badge warn">RAM ' + esc(proc.rss_gb) + ' GB</span>');
+        }
+
+        const actions = (m.active
+          ? `<button class="btn btn-stop" ${busy ? 'disabled' : ''} onclick="modelAction('${id}','stop')">■ Desactivar</button>
+             <button class="btn btn-restart" ${busy ? 'disabled' : ''} onclick="modelAction('${id}','restart')">⟳ Reiniciar</button>`
+          : `<button class="btn btn-start" ${busy ? 'disabled' : ''} onclick="modelAction('${id}','start')">▶ Activar</button>`)
+          + (m.enabled
+            ? `<button class="btn btn-subtle" ${busy ? 'disabled' : ''} onclick="modelAction('${id}','disable')">★ Autoarranque: Sí</button>`
+            : `<button class="btn btn-subtle" ${busy ? 'disabled' : ''} onclick="modelAction('${id}','enable')">☆ Autoarranque: No</button>`);
+
+        return `
+          <div class="model-item ${m.active ? 'active' : ''}">
+            <div class="model-head">
+              <span class="model-name">🧠 ${name}</span>
+              <div class="model-badges">${badges.join('')}</div>
+            </div>
+            <div class="model-sub">${esc(m.mode)} · <code>${esc(m.endpoint)}</code> · ${esc(m.unit)}</div>
+            <div class="model-actions">${actions}</div>
+          </div>`;
+      }).join('');
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/stats');
+        const d = await res.json();
+
+        const svcEl = document.getElementById('service-status');
+        if (d.service === 'active') {
+          svcEl.innerHTML = '<span class="status-dot on"></span>Activo (' + esc(d.active_model || 'llama.cpp') + ')';
+          svcEl.className = 'status-value status-ok';
+        } else {
+          svcEl.innerHTML = '<span class="status-dot off"></span>Inactivo';
+          svcEl.className = 'status-value status-off';
+        }
+
+        document.getElementById('active-model').textContent = d.active_model || 'Ninguno';
+        document.getElementById('ollama-status').textContent = d.ollama_service || 'inactive';
+
+        const pct = d.mem.total ? Math.round((d.mem.used / d.mem.total) * 100) : 0;
+        document.getElementById('mem-summary').textContent = d.mem.used + ' / ' + d.mem.total + ' GB (' + pct + '%)';
+        document.getElementById('mem-free').textContent = d.mem.free + ' GB';
+        const memBar = document.getElementById('mem-bar');
+        memBar.style.width = pct + '%';
+        memBar.className = 'bar-fill ' + barClass(pct);
+
+        document.getElementById('cpu-used').textContent = d.cpu + '%';
+        const cpuBar = document.getElementById('cpu-bar');
+        cpuBar.style.width = d.cpu + '%';
+        cpuBar.className = 'bar-fill ' + barClass(d.cpu);
+
+        if (d.gpu && d.gpu.length) {
+          const g = d.gpu[0];
+          const vramPct = g.mem_total ? Math.round((g.mem_used / g.mem_total) * 100) : 0;
+          const vramUsedGb = (g.mem_used / 1024).toFixed(2);
+          const vramTotalGb = (g.mem_total / 1024).toFixed(2);
+          document.getElementById('gpu-vram-row').style.display = 'flex';
+          document.getElementById('gpu-vram-bar-wrap').style.display = 'block';
+          document.getElementById('gpu-name-label').textContent = 'VRAM (' + g.name + ')';
+          document.getElementById('gpu-vram').textContent = vramUsedGb + ' / ' + vramTotalGb + ' GB (' + vramPct + '%)';
+          const vramBar = document.getElementById('gpu-vram-bar');
+          vramBar.style.width = vramPct + '%';
+          vramBar.className = 'bar-fill ' + barClass(vramPct);
+
+          const gpuPct = Math.round(g.util);
+          document.getElementById('gpu-row').style.display = 'flex';
+          document.getElementById('gpu-bar-wrap').style.display = 'block';
+          document.getElementById('gpu-used').textContent = gpuPct + '%';
+          const gpuBar = document.getElementById('gpu-bar');
+          gpuBar.style.width = gpuPct + '%';
+          gpuBar.className = 'bar-fill ' + barClass(gpuPct);
+        }
+
+        renderModels(d.models || []);
+
+        document.getElementById('last-update').textContent =
+          'Última actualización: ' + new Date().toLocaleTimeString('es-ES');
+      } catch (e) {
+        document.getElementById('service-status').innerHTML =
+          '<span class="status-dot err"></span>Sin conexión';
+        document.getElementById('service-status').className = 'status-value status-bad';
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

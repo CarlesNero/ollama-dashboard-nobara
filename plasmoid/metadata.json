@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Carles"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "System telemetry (CPU, GPU, RAM, VRAM, Disk, 10m graph) and local llama.cpp model switcher",
+        "Icon": "utilities-system-monitor",
+        "Id": "com.carles.llm.monitor",
+        "License": "MIT",
+        "Name": "Local LLM & System Monitor",
+        "ServiceTypes": [
+            "Plasma/Applet"
+        ],
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}
