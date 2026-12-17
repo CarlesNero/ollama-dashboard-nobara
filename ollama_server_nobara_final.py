@@ -36,6 +36,14 @@ def get_llama_swap_status():
                     # Normalizar formato OpenAI ({"data": [...]}) a {"models": [...]}
                     if isinstance(data, dict) and "data" in data and "models" not in data:
                         data["models"] = data["data"]
+                    # Filtrar alias: mostrar solo modelos reales, no sus alias
+                    if isinstance(data, dict) and isinstance(data.get("models"), list):
+                        data["models"] = [
+                            m for m in data["models"]
+                            if not (isinstance(m.get("meta"), dict)
+                                    and isinstance(m["meta"].get("llamaswap"), dict)
+                                    and m["meta"]["llamaswap"].get("type") == "alias")
+                        ]
                     return data
             except:
                 continue
