@@ -4,6 +4,7 @@ Dashboard para Nobara - gestiona llama-swap local de Nobara.
 Se ejecuta en Nobara y se publica en Dokploy.
 """
 
+import os
 import json
 import time
 import requests
@@ -13,9 +14,10 @@ from flask_cors import CORS
 app = Flask(__name__, static_folder='.')
 CORS(app)
 
-# Configuración de Nobara
-LLAMA_SWAP_URL = "http://127.0.0.1:8086"
-API_KEY = "sk-vAWjpLCAwz19qhzj1tuOav8Rle1fyskxkHi4n4NTLpPRxR"
+# Configuración de Nobara (lee de variables de entorno para funcionar en contenedor)
+LLAMA_SWAP_URL = os.environ.get("OLLAMA_BASE_URL") or os.environ.get("LLAMA_SWAP_URL") or "http://127.0.0.1:8086"
+API_KEY = os.environ.get("LLAMA_SWAP_API_KEY", "sk-vAWjpLCAwz19qhzj1tuOav8Rle1fyskxkHi4n4NTLpPRxR")
+PORT = int(os.environ.get("PORT", "8090"))
 
 # Estado
 llama_swap_status = None
@@ -189,4 +191,4 @@ if __name__ == '__main__':
     print(f"Starting Nobara Ollama Dashboard...")
     print(f"Connecting to: {LLAMA_SWAP_URL}")
     print("Press Ctrl+C to stop")
-    app.run(host='0.0.0.0', port=8090, debug=False)
+    app.run(host='0.0.0.0', port=PORT, debug=False)
