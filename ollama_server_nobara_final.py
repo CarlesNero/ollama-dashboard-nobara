@@ -32,7 +32,11 @@ def get_llama_swap_status():
             try:
                 response = requests.get(f"{LLAMA_SWAP_URL}{endpoint}", headers=headers, timeout=10)
                 if response.status_code == 200:
-                    return response.json()
+                    data = response.json()
+                    # Normalizar formato OpenAI ({"data": [...]}) a {"models": [...]}
+                    if isinstance(data, dict) and "data" in data and "models" not in data:
+                        data["models"] = data["data"]
+                    return data
             except:
                 continue
     except Exception as e:
