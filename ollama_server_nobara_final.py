@@ -16,7 +16,7 @@ CORS(app)
 
 # Configuración de Nobara (lee de variables de entorno para funcionar en contenedor)
 LLAMA_SWAP_URL = os.environ.get("OLLAMA_BASE_URL") or os.environ.get("LLAMA_SWAP_URL") or "http://127.0.0.1:8086"
-API_KEY = os.environ.get("LLAMA_SWAP_API_KEY", "sk-vAWjpLCAwz19qhzj1tuOav8Rle1fyskxkHi4n4NTLpPRxR")
+API_KEY = os.environ.get("LLAMA_SWAP_API_KEY", "e3e3235f12fe72706ef73445a1effeb5c266257bf2f982bf6a94d75f7c7a66f4")
 PORT = int(os.environ.get("PORT", "8090"))
 
 # Estado
