@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
-Dashboard para Nobara - gestiona llama-swap local de Nobara.
-Se ejecuta en Nobara y se publica en Dokploy.
+Dashboard multi-instancia para llama-swap.
+
+Gestiona dos instancias:
+  - nobara: llama-swap local de Nobara (192.168.1.243:8086)
+  - cachy:  llama-swap remoto de CachyOS (192.168.1.244:8086)
+
+Se ejecuta en Nobara y se publica en Dokploy (ollama.csanchezm.es).
 """
 
 import os
-import json
 import time
+import threading
 import requests
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
@@ -14,184 +19,233 @@ from flask_cors import CORS
 app = Flask(__name__, static_folder='.')
 CORS(app)
 
-# Configuración de Nobara (lee de variables de entorno para funcionar en contenedor)
-LLAMA_SWAP_URL = os.environ.get("OLLAMA_BASE_URL") or os.environ.get("LLAMA_SWAP_URL") or "http://127.0.0.1:8086"
-API_KEY = os.environ.get("LLAMA_SWAP_API_KEY", "e3e3235f12fe72706ef73445a1effeb5c266257bf2f982bf6a94d75f7c7a66f4")
 PORT = int(os.environ.get("PORT", "8090"))
 
-# Estado
-llama_swap_status = None
+# ---------------------------------------------------------------------------
+# Instancias de llama-swap
+# ---------------------------------------------------------------------------
+INSTANCES = [
+    {
+        "id": "nobara",
+        "name": "Nobara (local)",
+        "url": os.environ.get("OLLAMA_BASE_URL") or os.environ.get("LLAMA_SWAP_URL") or "http://127.0.0.1:8086",
+        "api_key": os.environ.get(
+            "LLAMA_SWAP_API_KEY",
+            "e3e3235f12fe72706ef73445a1effeb5c266257bf2f982bf6a94d75f7c7a66f4"),
+    },
+    {
+        "id": "cachy",
+        "name": "CachyOS (.244)",
+        "url": os.environ.get("OLLAMA_REMOTE_URL", "http://192.168.1.244:8086"),
+        "api_key": os.environ.get(
+            "OLLAMA_REMOTE_API_KEY",
+            "sk-vAWjpLCAwz19qhzj1tuOav8Rle1fyskxkHi4n4NTLpPRxR"),
+    },
+]
 
-# Función para obtener estado de llama-swap
-def get_llama_swap_status():
-    """Obtener estado de llama-swap con múltiples endpoints"""
-    try:
-        headers = {"Authorization": f"Bearer {API_KEY}"}
-        # Probar varios endpoints posibles
-        for endpoint in ["/api/tags", "/api/models", "/list", "/v1/list", "/models"]:
-            try:
-                response = requests.get(f"{LLAMA_SWAP_URL}{endpoint}", headers=headers, timeout=10)
-                if response.status_code == 200:
-                    data = response.json()
-                    # Normalizar formato OpenAI ({"data": [...]}) a {"models": [...]}
-                    if isinstance(data, dict) and "data" in data and "models" not in data:
-                        data["models"] = data["data"]
-                    # Filtrar alias: mostrar solo modelos reales, no sus alias
-                    if isinstance(data, dict) and isinstance(data.get("models"), list):
-                        data["models"] = [
-                            m for m in data["models"]
-                            if not (isinstance(m.get("meta"), dict)
-                                    and isinstance(m["meta"].get("llamaswap"), dict)
-                                    and m["meta"]["llamaswap"].get("type") == "alias")
-                        ]
-                    return data
-            except:
-                continue
-    except Exception as e:
-        print(f"Error obteniendo estado: {e}")
+
+def get_instance(inst_id):
+    for inst in INSTANCES:
+        if inst["id"] == inst_id:
+            return inst
     return None
 
-# Monitoreo
+
+# ---------------------------------------------------------------------------
+# Monitor: consulta ambas instancias cada 5 segundos
+# ---------------------------------------------------------------------------
+instance_status = {}
+
+
+def fetch_instance(inst):
+    """Consultar /models de una instancia y filtrar los alias."""
+    headers = {"Authorization": f"Bearer {inst['api_key']}"}
+    try:
+        r = requests.get(f"{inst['url']}/models", headers=headers, timeout=10)
+        if r.status_code == 200:
+            data = r.json()
+            models = data.get("data") or data.get("models") or []
+            # Filtrar alias: mostrar solo modelos reales, no sus alias
+            models = [
+                m for m in models
+                if not (isinstance(m.get("meta"), dict)
+                        and isinstance(m["meta"].get("llamaswap"), dict)
+                        and m["meta"]["llamaswap"].get("type") == "alias")
+            ]
+            return {"online": True, "models": models, "error": None}
+        return {"online": False, "models": [], "error": f"HTTP {r.status_code}"}
+    except Exception as e:
+        return {"online": False, "models": [], "error": str(e)}
+
+
 def status_monitor():
-    global llama_swap_status
     while True:
-        llama_swap_status = get_llama_swap_status()
+        for inst in INSTANCES:
+            instance_status[inst["id"]] = fetch_instance(inst)
         time.sleep(5)
 
-monitor_thread = __import__('threading').Thread(target=status_monitor, daemon=True)
+
+monitor_thread = threading.Thread(target=status_monitor, daemon=True)
 monitor_thread.start()
 
+
+# ---------------------------------------------------------------------------
 # Rutas API (deben ir antes que las rutas estáticas)
+# ---------------------------------------------------------------------------
 @app.route('/api/stats')
 def stats():
-    """Obtener estadísticas de llama-swap"""
-    if llama_swap_status:
-        return jsonify({
-            "status": "ok",
-            "instance": "Nobara Llama-swap",
-            "models": llama_swap_status.get("models", []),
-            "timestamp": time.time()
+    """Estado de ambas instancias con sus modelos."""
+    instances = []
+    for inst in INSTANCES:
+        st = instance_status.get(inst["id"]) or {
+            "online": False, "models": [], "error": "iniciando..."}
+        instances.append({
+            "id": inst["id"],
+            "name": inst["name"],
+            "url": inst["url"],
+            "online": st["online"],
+            "error": st["error"],
+            "models": st["models"],
         })
-    return jsonify({
-        "status": "error",
-        "message": "No se pudo conectar con llama-swap",
-        "timestamp": time.time()
-    })
+    return jsonify({"status": "ok", "instances": instances, "timestamp": time.time()})
+
 
 @app.route('/api/models')
 def models():
-    """Obtener lista de modelos"""
-    if llama_swap_status:
-        models_list = llama_swap_status.get("models", [])
-        for model in models_list:
-            model["instance"] = "Nobara"
-        return jsonify({"models": models_list, "timestamp": time.time()})
-    return jsonify({"models": [], "timestamp": time.time()})
+    """Lista combinada de modelos de ambas instancias."""
+    out = []
+    for inst in INSTANCES:
+        st = instance_status.get(inst["id"]) or {}
+        for m in st.get("models", []):
+            m = dict(m)
+            m["instance"] = inst["id"]
+            m["instance_name"] = inst["name"]
+            out.append(m)
+    return jsonify({"models": out, "timestamp": time.time()})
+
 
 @app.route('/api/pull', methods=['POST'])
 def pull_model():
-    """Pulsar modelo"""
-    data = request.json
+    """Pulsar (cargar) un modelo.
+
+    llama-swap no tiene endpoint /pull: carga los modelos bajo demanda,
+    así que se fuerza la carga con una petición mínima de chat.
+    """
+    data = request.json or {}
     model_name = data.get('model')
-    
+    inst = get_instance(data.get('instance', 'nobara'))
+
     if not model_name:
         return jsonify({"error": "Modelo no especificado"}), 400
-    
+    if not inst:
+        return jsonify({"error": f"Instancia desconocida: {data.get('instance')}"}), 400
+
     try:
-        headers = {"Authorization": f"Bearer {API_KEY}"}
-        
-        for endpoint in ["/api/pull", "/pull", "/v1/pull"]:
-            response = requests.post(f"{LLAMA_SWAP_URL}{endpoint}",
-                                    json={"name": model_name},
-                                    headers=headers,
-                                    timeout=30)
-            
-            if response.status_code in [200, 202]:
-                return jsonify({
-                    "status": "started",
-                    "message": f"Pulsando {model_name}",
-                    "instance": "Nobara"
-                })
-        
-        return jsonify({"error": "Endpoint no válido"}), 500
+        r = requests.post(
+            f"{inst['url']}/v1/chat/completions",
+            json={
+                "model": model_name,
+                "messages": [{"role": "user", "content": "."}],
+                "max_tokens": 1,
+                "stream": False,
+            },
+            headers={"Authorization": f"Bearer {inst['api_key']}"},
+            timeout=180)
+
+        if r.status_code == 200:
+            return jsonify({
+                "status": "loaded",
+                "message": f"{model_name} cargado en {inst['name']}",
+                "instance": inst["id"],
+            })
+        return jsonify({"error": f"HTTP {r.status_code}: {r.text[:200]}"}), 500
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
 
 @app.route('/api/delete', methods=['POST'])
 def delete_model():
-    """Eliminar modelo"""
-    data = request.json
+    """Eliminar = descargar de memoria (unload)."""
+    data = request.json or {}
     model_name = data.get('model')
-    
+    inst = get_instance(data.get('instance', 'nobara'))
+
     if not model_name:
         return jsonify({"error": "Modelo no especificado"}), 400
-    
+    if not inst:
+        return jsonify({"error": f"Instancia desconocida: {data.get('instance')}"}), 400
+
     try:
-        headers = {"Authorization": f"Bearer {API_KEY}"}
-        
-        for endpoint in ["/api/delete", "/delete", "/v1/delete"]:
-            response = requests.delete(f"{LLAMA_SWAP_URL}{endpoint}",
-                                      json={"name": model_name},
-                                      headers=headers,
-                                      timeout=30)
-            
-            if response.status_code in [200, 204]:
-                return jsonify({
-                    "status": "deleted",
-                    "message": f"Eliminado {model_name}",
-                    "instance": "Nobara"
-                })
-        
-        return jsonify({"error": "Endpoint no válido"}), 500
+        r = requests.post(
+            f"{inst['url']}/api/models/unload/{model_name}",
+            headers={"Authorization": f"Bearer {inst['api_key']}"},
+            timeout=30)
+
+        if r.status_code in (200, 204):
+            return jsonify({
+                "status": "unloaded",
+                "message": f"{model_name} descargado de memoria ({inst['name']})",
+                "instance": inst["id"],
+            })
+        return jsonify({"error": f"HTTP {r.status_code}: {r.text[:200]}"}), 500
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
-    """Generar chat"""
-    data = request.json
+    """Chat contra la instancia indicada (formato OpenAI)."""
+    data = request.json or {}
     model_name = data.get('model')
     prompt = data.get('prompt', '')
-    stream = data.get('stream', False)
-    
+    inst = get_instance(data.get('instance', 'nobara'))
+
     if not model_name:
         return jsonify({"error": "Modelo no especificado"}), 400
-    
+    if not inst:
+        return jsonify({"error": f"Instancia desconocida: {data.get('instance')}"}), 400
+
     try:
-        headers = {"Authorization": f"Bearer {API_KEY}"}
-        
-        for endpoint in ["/api/generate", "/generate", "/v1/chat/completions"]:
-            response = requests.post(f"{LLAMA_SWAP_URL}{endpoint}",
-                                    json={
-                                        "model": model_name,
-                                        "prompt": prompt,
-                                        "stream": stream
-                                    },
-                                    headers=headers,
-                                    timeout=60)
-            
-            if response.status_code == 200:
-                return response
-        
-        return jsonify({"error": "Endpoint no válido"}), 500
+        r = requests.post(
+            f"{inst['url']}/v1/chat/completions",
+            json={
+                "model": model_name,
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": False,
+            },
+            headers={"Authorization": f"Bearer {inst['api_key']}"},
+            timeout=300)
+
+        if r.status_code == 200:
+            resp = r.json()
+            try:
+                content = resp["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError):
+                content = r.text
+            return jsonify({"response": content, "instance": inst["id"]})
+        return jsonify({"error": f"HTTP {r.status_code}: {r.text[:200]}"}), 500
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+
 @app.route('/api/info')
 def info_api():
-    """Información del servidor"""
+    """Información del servidor."""
     return jsonify({
-        "server": "Nobara Ollama Dashboard",
-        "version": "1.0.0",
-        "instance": "llama-swap",
-        "url": LLAMA_SWAP_URL,
-        "status": "online"
+        "server": "Ollama Dashboard",
+        "version": "2.0.0",
+        "instances": [{"id": i["id"], "name": i["name"], "url": i["url"]} for i in INSTANCES],
+        "status": "online",
     })
 
+
+# ---------------------------------------------------------------------------
 # Rutas estáticas (después de las rutas API)
+# ---------------------------------------------------------------------------
 @app.route('/')
 def index():
     return send_from_directory('.', 'index_nobara.html')
+
 
 @app.route('/<path:path>')
 def static_files(path):
@@ -199,8 +253,9 @@ def static_files(path):
         return jsonify({"error": "API routes handled separately"}), 404
     return send_from_directory('.', path)
 
+
 if __name__ == '__main__':
-    print(f"Starting Nobara Ollama Dashboard...")
-    print(f"Connecting to: {LLAMA_SWAP_URL}")
-    print("Press Ctrl+C to stop")
+    print("Starting Ollama Dashboard (multi-instancia)...")
+    for inst in INSTANCES:
+        print(f"  - {inst['id']}: {inst['url']}")
     app.run(host='0.0.0.0', port=PORT, debug=False)
