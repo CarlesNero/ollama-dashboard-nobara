@@ -13,4 +13,4 @@ COPY . .
 
 EXPOSE 8090
 
-CMD ["python", "ollama_server_nobara_final.py"]
+CMD ["python", "ollama_server_v2.py"]

@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Dashboard - llama-swap</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-primary: #0f0f23;
+            --bg-secondary: #1a1a2e;
+            --bg-card: rgba(26, 26, 46, 0.8);
+            --bg-hover: rgba(78, 205, 196, 0.15);
+            --accent: #4ecdc4;
+            --accent-hover: #45b7af;
+            --danger: #ff6b6b;
+            --danger-hover: #ee5a5a;
+            --text-primary: #eee;
+            --text-secondary: #888;
+            --border: rgba(255, 255, 255, 0.1);
+            --glow: 0 0 40px rgba(78, 205, 196, 0.2);
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: var(--bg-primary);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(78, 205, 196, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(255, 107, 107, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(100, 149, 237, 0.15) 0px, transparent 50%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 25px;
+            background: var(--bg-card);
+            border-radius: 20px;
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            box-shadow: var(--glow);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent), var(--danger), #6c5ce7);
+        }
+        
+        h1 {
+            font-size: 2.2em;
+            background: linear-gradient(90deg, var(--accent), #ff6b6b, #6c5ce7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
+        }
+        
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1em;
+            opacity: 0.8;
+        }
+        
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+        
+        @media (max-width: 1100px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .models-panel {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 25px;
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            box-shadow: var(--glow);
+        }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .panel-title {
+            font-size: 1.3em;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .system-info {
+            display: flex;
+            gap: 15px;
+            font-size: 0.85em;
+            color: var(--text-secondary);
+        }
+        
+        .system-info span {
+            padding: 4px 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+        }
+        
+        .models-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .model-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .model-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--accent);
+            opacity: 0.3;
+            transition: opacity 0.3s;
+        }
+        
+        .model-card:hover {
+            background: rgba(255, 255, 255, 0.06);
+            transform: translateX(5px);
+            border-color: rgba(78, 205, 196, 0.3);
+        }
+        
+        .model-card.active {
+            background: rgba(78, 205, 196, 0.15);
+            border-color: var(--accent);
+            box-shadow: 0 0 20px rgba(78, 205, 196, 0.2);
+        }
+        
+        .model-card.active::before {
+            opacity: 1;
+        }
+        
+        .model-card.inactive {
+            opacity: 0.6;
+        }
+        
+        .model-card.inactive::before {
+            background: var(--text-secondary);
+            opacity: 0.3;
+        }
+        
+        .model-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5em;
+            background: linear-gradient(135deg, rgba(78, 205, 196, 0.2), rgba(78, 205, 196, 0.1));
+            border: 1px solid rgba(78, 205, 196, 0.3);
+            flex-shrink: 0;
+        }
+        
+        .model-card.inactive .model-icon {
+            background: linear-gradient(135deg, rgba(136, 136, 136, 0.2), rgba(136, 136, 136, 0.1));
+            border-color: rgba(136, 136, 136, 0.3);
+        }
+        
+        .model-info {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .model-name {
+            font-size: 1.1em;
+            font-weight: 600;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .model-meta {
+            font-size: 0.8em;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .model-meta span {
+            padding: 2px 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .model-status {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3em;
+            flex-shrink: 0;
+            transition: all 0.3s;
+        }
+        
+        .model-card.active .model-status {
+            background: var(--accent);
+            color: var(--bg-primary);
+            box-shadow: 0 0 20px rgba(78, 205, 196, 0.4);
+        }
+        
+        .model-card.inactive .model-status {
+            background: var(--text-secondary);
+            color: var(--bg-primary);
+            opacity: 0.5;
+        }
+        
+        .chat-panel {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 25px;
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            box-shadow: var(--glow);
+            display: flex;
+            flex-direction: column;
+            height: fit-content;
+            max-height: 80vh;
+        }
+        
+        .chat-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .chat-header h2 {
+            font-size: 1.2em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .chat-controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .chat-model-select {
+            flex: 1;
+            padding: 10px 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            font-size: 0.95em;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .chat-model-select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px rgba(78, 205, 196, 0.2);
+        }
+        
+        .chat-model-select option {
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+        }
+        
+        .chat-input-area {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .chat-input {
+            flex: 1;
+            padding: 12px 15px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            font-size: 1em;
+            transition: all 0.2s;
+        }
+        
+        .chat-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px rgba(78, 205, 196, 0.2);
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 0.95em;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .btn-primary {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+        
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(78, 205, 196, 0.3);
+        }
+        
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+        
+        .btn-danger:hover:not(:disabled) {
+            background: var(--danger-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3);
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+        
+        .chat-output {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 15px;
+            overflow-y: auto;
+            max-height: 350px;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+        
+        .chat-output:empty::before {
+            content: 'Escribe un mensaje para comenzar el chat...';
+            color: var(--text-secondary);
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .chat-output.loading::after {
+            content: '⏳';
+            color: var(--accent);
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+        
+        .error {
+            color: var(--danger);
+            padding: 15px;
+            background: rgba(255, 107, 107, 0.1);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            margin-bottom: 15px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+        
+        .empty-state-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+        
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            border-radius: 12px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .notification.success {
+            border-color: var(--accent);
+        }
+        
+        .notification.error {
+            border-color: var(--danger);
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8em;
+            }
+            
+            .model-card {
+                padding: 15px;
+            }
+            
+            .chat-panel {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🦙 LLM Dashboard</h1>
+            <p class="subtitle">llama-swap · Control de modelos exclusivo</p>
+        </header>
+        
+        <div class="main-grid">
+            <!-- Panel de Modelos -->
+            <div class="models-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <span>📦 Modelos</span>
+                    </div>
+                    <div class="system-info">
+                        <span id="system-engine">Motor: Cargando...</span>
+                        <span id="system-vram">VRAM: Cargando...</span>
+                    </div>
+                </div>
+                <div class="models-container" id="models-container">
+                    <div class="loading">Cargando modelos...</div>
+                </div>
+            </div>
+            
+            <!-- Panel de Chat -->
+            <div class="chat-panel">
+                <div class="chat-header">
+                    <h2>💬 Chat Rápido</h2>
+                </div>
+                <div class="chat-controls">
+                    <select id="chat-model" class="chat-model-select">
+                        <option value="">Selecciona un modelo...</option>
+                    </select>
+                </div>
+                <div class="chat-input-area">
+                    <input type="text" id="chat-prompt" class="chat-input" placeholder="Escribe tu mensaje...">
+                    <button class="btn btn-primary" id="chat-send">
+                        <span>➤</span> Enviar
+                    </button>
+                </div>
+                <div class="chat-output" id="chat-output"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Notification Container -->
+    <div id="notification-container"></div>
+    
+    <script>
+        const API_URL = '/api';
+        const INSTANCE_URL = window.location.hostname === '192.168.1.244' ? 'http://192.168.1.244:8090' : window.location.origin;
+        
+        // Estado global
+        let modelsData = [];
+        let activeModel = null;
+        let loading = false;
+        
+        // Iconos por modelo (los IDs de llama-swap son en minúsculas)
+        const MODEL_ICONS = {
+            'qwen3.5': '🔵',
+            'qwen3-14b': '🟣',
+            'qwen4-35b': '🟠',
+            'llama3': '⚪',
+            'default': '🤖'
+        };
+        
+        // Función para obtener icono de modelo
+        function getModelIcon(modelId) {
+            const id = (modelId || '').toLowerCase();
+            for (const [name, icon] of Object.entries(MODEL_ICONS)) {
+                if (id.includes(name)) return icon;
+            }
+            return MODEL_ICONS.default;
+        }
+        
+        // Función para mostrar notificación
+        function showNotification(message, type = 'success') {
+            const container = document.getElementById('notification-container');
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.innerHTML = `
+                <span>${type === 'success' ? '✓' : '✗'}</span>
+                <span>${message}</span>
+            `;
+            container.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+        
+        // Cargar datos del servidor
+        async function loadData() {
+            if (loading) return;
+            loading = true;
+            
+            try {
+                const response = await fetch(`${API_URL}/stats`);
+                const data = await response.json();
+                const instances = data.instances || [];
+                
+                updateSystemInfo(instances);
+                processModels(instances);
+                updateChatSelect(instances);
+                
+            } catch (error) {
+                console.error('Error cargando datos:', error);
+                document.getElementById('models-container').innerHTML =
+                    `<div class="error">Error al cargar los datos: ${error.message}</div>`;
+            } finally {
+                loading = false;
+            }
+        }
+        
+        // Actualizar información del sistema
+        function updateSystemInfo(instances) {
+            if (instances.length === 0) return;
+            
+            const currentInstance = instances.find(i => i.online);
+            if (currentInstance) {
+                document.getElementById('system-engine').textContent = 
+                    `Motor: llama.cpp`;
+                document.getElementById('system-vram').textContent = 
+                    `VRAM: ${currentInstance.vram || '12 GiB'}`;
+            }
+        }
+        
+        // Procesar modelos de instancias
+        function processModels(instances) {
+            const container = document.getElementById('models-container');
+            
+            // Renderizar modelos
+            let html = '';
+            let hasModels = false;
+            let activeModelKey = null;   // formato "instancia::modelo"
+            
+            // Primero, instancias online
+            for (const inst of instances) {
+                if (!inst.online || !inst.models || inst.models.length === 0) continue;
+                
+                hasModels = true;
+                const models = inst.models;
+                
+                // Determinar modelo activo de esta instancia (primero cargado)
+                const activeModelId = models.find(m => m.status?.value === 'loaded')?.id;
+                if (activeModelId && !activeModelKey) {
+                    activeModelKey = `${inst.id}::${activeModelId}`;
+                }
+                
+                models.forEach(m => {
+                    const isActive = activeModelId === m.id;
+                    const instanceIcon = inst.online ? '🟢' : '🔴';
+                    const instanceName = inst.name;
+                    const ctx = m.context_length
+                        ? `${Math.round(m.context_length / 1024)}K ctx`
+                        : '';
+                    
+                    html += `
+                        <div class="model-card ${isActive ? 'active' : 'inactive'}" 
+                             data-instance="${inst.id}" 
+                             data-model="${m.id}"
+                             onclick="toggleModel('${inst.id}', '${m.id}')">
+                            <div class="model-icon">${getModelIcon(m.id)}</div>
+                            <div class="model-info">
+                                <div class="model-name">${m.name || m.id}</div>
+                                <div class="model-meta">
+                                    <span>${instanceIcon} ${instanceName}</span>
+                                    ${ctx ? `<span>${ctx}</span>` : ''}
+                                    <span>${isActive ? '⚡ En memoria' : '○ En disco'}</span>
+                                </div>
+                            </div>
+                            <div class="model-status">
+                                ${isActive ? '⚡' : '○'}
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+            
+            if (!hasModels) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📦</div>
+                        <p>No hay modelos disponibles</p>
+                        <p style="font-size: 0.9em; margin-top: 10px;">Haz clic en "Pulsar modelo" para descargar uno</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = html;
+            }
+            
+            // Guardar estado actual
+            modelsData = instances;
+            activeModel = activeModelKey;
+        }
+        
+        // Actualizar select de chat
+        function updateChatSelect(instances) {
+            const select = document.getElementById('chat-model');
+            let html = '<option value="">Selecciona un modelo...</option>';
+            
+            for (const inst of instances) {
+                if (!inst.models || !inst.models.length) continue;
+                html += `<optgroup label="${inst.name}">`;
+                for (const m of inst.models) {
+                    html += `<option value="${inst.id}::${m.id}">${m.id}</option>`;
+                }
+                html += '</optgroup>';
+            }
+            select.innerHTML = html;
+        }
+        
+        // Alternar modelo (activar/desactivar)
+        async function toggleModel(instId, modelId) {
+            if (loading) {
+                showNotification('Esperando carga de datos...', 'error');
+                return;
+            }
+            
+            // Si ya está activo, desactivarlo
+            if (activeModel === `${instId}::${modelId}`) {
+                await unloadModel(instId, modelId);
+                return;
+            }
+            
+            // Si hay un modelo activo, primero desactivarlo
+            if (activeModel) {
+                // Buscar la instancia del modelo activo
+                const [activeInstId, activeModelId] = activeModel.split('::');
+                const currentInst = modelsData.find(i => i.id === activeInstId);
+                if (currentInst && currentInst.models) {
+                    const currentModel = currentInst.models.find(m => m.id === activeModelId);
+                    if (currentModel) {
+                        await unloadModel(currentInst.id, currentModel.id);
+                    }
+                }
+            }
+            
+            // Activar nuevo modelo
+            await loadModel(instId, modelId);
+        }
+        
+        // Cargar modelo
+        async function loadModel(instId, modelId) {
+            showNotification(`Cargando ${modelId}...`, 'success');
+            
+            try {
+                const response = await fetch(`${API_URL}/pull`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: modelId, instance: instId })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'loaded' || data.status === 'ok') {
+                    showNotification(`✓ ${modelId} cargado en ${instId}`, 'success');
+                    await loadData();
+                } else {
+                    showNotification(`✗ Error: ${data.error || data.message}`, 'error');
+                }
+            } catch (error) {
+                showNotification(`✗ Error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Descargar modelo de memoria
+        async function unloadModel(instId, modelId) {
+            showNotification(`Descargando ${modelId}...`, 'success');
+            
+            try {
+                const response = await fetch(`${API_URL}/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: modelId, instance: instId })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'unloaded' || data.status === 'ok') {
+                    showNotification(`✓ ${modelId} descargado`, 'success');
+                    await loadData();
+                } else {
+                    showNotification(`✗ Error: ${data.error || data.message}`, 'error');
+                }
+            } catch (error) {
+                showNotification(`✗ Error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Chat
+        async function chat() {
+            const value = document.getElementById('chat-model').value;
+            const prompt = document.getElementById('chat-prompt').value;
+            const output = document.getElementById('chat-output');
+            
+            if (!value) {
+                showNotification('Selecciona un modelo', 'error');
+                return;
+            }
+            
+            if (!prompt.trim()) {
+                showNotification('Escribe un mensaje', 'error');
+                return;
+            }
+            
+            const [instance, model] = value.split('::');
+            output.classList.add('loading');
+            output.textContent = 'Escribiendo...';
+            
+            try {
+                const response = await fetch(`${API_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        model, 
+                        prompt, 
+                        instance,
+                        max_tokens: 500
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.response) {
+                    output.textContent = data.response;
+                } else if (data.error) {
+                    output.textContent = `Error: ${data.error}`;
+                    showNotification(`✗ ${data.error}`, 'error');
+                } else {
+                    output.textContent = JSON.stringify(data, null, 2);
+                }
+                
+            } catch (error) {
+                output.textContent = `Error: ${error.message}`;
+                showNotification(`✗ ${error.message}`, 'error');
+            } finally {
+                output.classList.remove('loading');
+                document.getElementById('chat-prompt').value = '';
+            }
+        }
+        
+        // Event Listeners
+        document.getElementById('chat-send').addEventListener('click', chat);
+        
+        document.getElementById('chat-prompt').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') chat();
+        });
+        
+        document.getElementById('chat-model').addEventListener('change', async () => {
+            const value = document.getElementById('chat-model').value;
+            if (value) {
+                const [instance, model] = value.split('::');
+                await loadModel(instance, model);
+            }
+        });
+        
+        // Auto-load cada 10 segundos
+        loadData();
+        setInterval(loadData, 10000);
+    </script>
+</body>
+</html>

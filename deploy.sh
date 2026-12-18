@@ -50,7 +50,7 @@ COPY . .
 
 EXPOSE 8090
 
-CMD ["python", "ollama_server_nobara.py"]
+CMD ["python", "ollama_server_v2.py"]
 DOCKERFILE
 
 echo "✓ Dockerfile creado"
@@ -66,8 +66,8 @@ echo "✓ requirements.txt creado"
 
 # Crear estructura de directorios
 mkdir -p /tmp/ollama-dashboard
-cp /home/carles/ollama-dashboard/ollama_server_nobara.py /tmp/ollama-dashboard/
-cp /home/carles/ollama-dashboard/index_nobara.html /tmp/ollama-dashboard/
+cp /home/carles/ollama-dashboard/ollama_server_v2.py /tmp/ollama-dashboard/
+cp /home/carles/ollama-dashboard/index_v2.html /tmp/ollama-dashboard/
 cp /tmp/Dockerfile /tmp/ollama-dashboard/
 cp /tmp/requirements.txt /tmp/ollama-dashboard/
 
