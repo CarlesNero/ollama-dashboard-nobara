@@ -619,6 +619,7 @@ def stats():
             "models": st["models"],
             "vram": st["info"].get("total_vram", "12 GiB"),
             "ram": st["info"].get("total_ram", "0"),
+            "active_model": (get_active_model(inst["id"]) or {}).get("id"),
         })
     active = get_active_model()
     return jsonify({
@@ -654,8 +655,9 @@ def models():
 def load_model():
     """Cargar un modelo en memoria (alias: /api/pull).
 
-    Esta función también desactiva cualquier modelo previamente activo
-    para garantizar que solo haya un modelo cargado a la vez.
+    Desactiva el modelo previamente activo de la misma instancia
+    (exclusividad por instancia: cada instancia puede tener un modelo
+    encendido a la vez).
     """
     data = request.json or {}
     model_name = data.get('model')
@@ -688,14 +690,14 @@ def load_model():
 def _load_model(inst, model_name, exclusive=True):
     """Cargar modelo en memoria. Devuelve (ok, mensaje).
 
-    Con exclusive=True desactiva antes el modelo activo (aunque esté en
-    otra instancia) para garantizar activación exclusiva.
+    Con exclusive=True desactiva antes el modelo activo de ESA MISMA
+    instancia: cada instancia (nobara, cachy) puede tener su propio
+    modelo encendido a la vez, pero solo uno por instancia.
     """
     if exclusive:
-        active = get_active_model()
+        active = get_active_model(inst["id"])
         if active and active.get("id") != model_name:
-            active_inst = get_instance(active.get("instance")) or inst
-            ok, _ = _unload_model(active_inst, active.get("id"))
+            ok, _ = _unload_model(inst, active.get("id"))
             if not ok:
                 print(f"Warning: No se pudo desactivar modelo activo: {active.get('id')}")
     try:
@@ -848,24 +850,36 @@ def info_api():
 
 @app.route('/api/active')
 def active_model():
-    """Obtener el modelo actualmente activo."""
+    """Obtener el modelo activo.
+
+    Devuelve el primero encontrado (contrato histórico) y además el
+    mapa por instancia en `active_models` (contrato v2: cada instancia
+    puede tener su propio modelo activo).
+    """
     active = get_active_model()
-    if active:
-        return jsonify({
-            "model": active.get("id"),
-            "instance": active.get("instance"),
-            "loaded": True
-        })
+    active_models = {
+        inst["id"]: (get_active_model(inst["id"]) or {}).get("id")
+        for inst in INSTANCES
+    }
     return jsonify({
-        "model": None,
-        "instance": None,
-        "loaded": False
+        "model": active.get("id") if active else None,
+        "instance": active.get("instance") if active else None,
+        "loaded": active is not None,
+        "active_models": active_models,
     })
 
 
-def get_active_model():
-    """Obtener el modelo actualmente cargado en alguna instancia."""
-    for inst in INSTANCES:
+def get_active_model(inst_id=None):
+    """Obtener el modelo activo de una instancia (o el primero que haya).
+
+    Con inst_id devuelve el modelo cargado de esa instancia concreta;
+    sin inst_id devuelve el primero encontrado (compatibilidad con el
+    contrato del plasmoid, que espera un único active_model).
+    """
+    instances = [get_instance(inst_id)] if inst_id else INSTANCES
+    for inst in instances:
+        if not inst:
+            continue
         models = instance_status.get(inst["id"], {}).get("models", [])
         for m in models:
             if m.get("status") and m["status"].get("value") == "loaded":
@@ -945,7 +959,7 @@ if __name__ == '__main__':
         print(f"    URL: {inst['url']}")
     print("=" * 60)
     print("Funcionalidades:")
-    print("  ✓ Activación/desactivación exclusiva de modelos")
+    print("  ✓ Activación exclusiva de modelos por instancia")
     print("  ✓ Matado de procesos al desactivar")
     print("  ✓ Chat integrado")
     print("=" * 60)
